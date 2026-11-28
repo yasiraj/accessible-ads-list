@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Accessible Ads list",
+  "version": "0.3.2",
+  "description": "Makes Meta Ads Manager's campaign table usable with screen readers. Sends nothing anywhere.",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://adsmanager.facebook.com/*",
+        "https://business.facebook.com/adsmanager/*",
+        "https://www.facebook.com/adsmanager/*"
+      ],
+      "js": [
+        "ads-list.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ]
+}
