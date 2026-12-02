@@ -30,7 +30,7 @@
   // Run once per page. Running the bookmarklet again just jumps to the list.
   if (window.__accessibleAdsList) { window.__accessibleAdsList.focus(); return; }
 
-  var VERSION = '0.4.0';
+  var VERSION = '0.4.1';
   var PANEL_ID = 'aal-panel';
 
   // ---------------------------------------------------------------- helpers --
@@ -220,6 +220,11 @@
     if (rows.length) return rows;
     rows = roleRows();
     return rows.length ? rows : guessedRows();
+  }
+
+  /** Real data rows that can be listed: each has a select box or a name link behind it. */
+  function realRowsNow() {
+    return bodyRows().filter(function (r) { var c = rowControls(r); return !!(c.select || c.link); });
   }
 
   function roleRows() {
@@ -503,8 +508,8 @@
   function harvestVisible(step) {
     var heads = headerCells(), level = state.level || currentLevel();
     var changed = false;
-    var els = bodyRows();
-    var pairs = els.map(function (e) { return [readRow(e, heads, level), e]; }).sort(function (a, b) { return a[0].top - b[0].top; });
+    var els = realRowsNow();
+    var pairs = els.map(function (e) { return [readRow(e, heads, level), e]; }).filter(function (p) { return p[0].name && p[0].name !== 'Row'; }).sort(function (a, b) { return a[0].top - b[0].top; });
     if (!pairs.length) return false;
     // Column order: the headers we see now, merged into all headers seen so far.
     var hs = [];
@@ -924,8 +929,23 @@
       if (!onListPage()) return; // editor or other page: nothing to read
       if (pageKey() !== state.pageKey) { state.pageKey = pageKey(); return rebuild(); }
       if (!state.built) return;
+      if (!realRowsNow().length) { if (state.order.length) confirmEmpty(); return; }
+      state.emptySaid = false;
       if (harvestVisible(null)) renderAll();
     }, 400);
+  }
+  var emptyTimer = null;
+  function confirmEmpty() {
+    clearTimeout(emptyTimer);
+    // Wait a moment: while the page reloads its table there can be no rows for an instant.
+    emptyTimer = setTimeout(function () {
+      if (state.busy || building || realRowsNow().length || !state.order.length) return;
+      state.rows = new Map(); state.order = [];
+      renderAll();
+      var lv = state.level || currentLevel();
+      statusEl.textContent = 'No ' + lv.many + ' in this view.';
+      if (!state.emptySaid) { state.emptySaid = true; say('No ' + lv.many + ' in this view.'); }
+    }, 1500);
   }
 
   // Control + Shift + L: jump to the list from anywhere.
