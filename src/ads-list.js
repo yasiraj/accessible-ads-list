@@ -30,7 +30,7 @@
   // Run once per page. Running the bookmarklet again just jumps to the list.
   if (window.__accessibleAdsList) { window.__accessibleAdsList.focus(); return; }
 
-  var VERSION = '0.3.2';
+  var VERSION = '0.4.0';
   var PANEL_ID = 'aal-panel';
 
   // ---------------------------------------------------------------- helpers --
@@ -49,7 +49,7 @@
     return (el.getAttribute('aria-label') || text(el) || el.getAttribute('title') || '').trim();
   }
 
-  function inPanel(el) { return !!(el && el.closest && el.closest('#' + PANEL_ID + ', #aal-live')); }
+  function inPanel(el) { return !!(el && el.closest && el.closest('#' + PANEL_ID + ', #aal-live, #aal-editor')); }
 
   /**
    * Where an element is drawn. Some Ads Manager wrappers have no box of their
@@ -82,7 +82,11 @@
    * React listens for these events, so a plain el.click() is not always enough
    * for div-based buttons.
    */
+  // Never press anything that publishes (whole words only: "publikum" and "Publishing" are fine).
+  var PUBLISH_WORDS = /\b(publish|publiser|publisere|publicar|publier|publicer|publiceer|publicera|pubblica|publikuj|opublikuj|terbitkan|publikasikan|ver[oö]ffentlich\w*)\b/i;
+  function isPublish(el) { var t = el ? text(el) : ''; return !!el && ((t.length <= 40 && PUBLISH_WORDS.test(t)) || PUBLISH_WORDS.test(label(el) || '')); }   // short names only: a campaign called "Publish week" is not a button
   function realClick(el) {
+    if (isPublish(el)) { if (typeof say === 'function') say('The tool stopped itself from pressing a Publish button. Nothing was changed.'); return; }
     var r = box(el);
     var opts = { bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
     try { el.dispatchEvent(new PointerEvent('pointerdown', opts)); } catch (e) { /* old browser */ }
@@ -820,9 +824,10 @@
   function editButton(row) {
     var ctl = rowControls(row);
     var scope = ctl.nameCell || row;
-    var btns = $$('[role="button"], button', scope).filter(function (b) { return !/overflow_menu/.test(surfaceOf(b)); });
+    var btns = $$('[role="button"], button', scope).filter(function (b) { return !/overflow_menu/.test(surfaceOf(b)) && !isPublish(b); });
     for (var i = 0; i < btns.length; i++) if (EDIT_WORDS.test(text(btns[i]) || label(btns[i]))) return btns[i];
-    // No known word: use position. With 3 buttons the 2nd is Edit, with 2 the 1st.
+    // No known word: use position. Known Publish words are left out above, so 2 buttons = Edit, Duplicate.
+    // 3 buttons = a Publish in a language we do not know, then Edit, Duplicate: the 2nd is Edit.
     if (btns.length === 3) return btns[1];
     if (btns.length === 2) return btns[0];
     return null;
@@ -849,7 +854,7 @@
           if (!main.hasAttribute('tabindex') && !/^(INPUT|TEXTAREA)$/.test(main.tagName)) main.setAttribute('tabindex', '-1');
           main.focus();
         }
-        say(msg + ' The edit page is open. Close and Next are at the end of the page. The list comes back when you close it.');
+        say(msg + ' The edit page is open. For age, gender, radius and the search boxes, press Control Shift E to jump to the editor helper. Close and Next are at the end of the page.');
         return;
       }
       var dlgs = $$('[role="dialog"], [aria-modal="true"]').filter(shown);
@@ -988,10 +993,12 @@
     version: VERSION,
     focus: function () {
       ensurePanel();
+      if (panel.hidden && !onListPage() && window.__accessibleEditorHelper && window.__accessibleEditorHelper.hasControls()) { window.__accessibleEditorHelper.focus(); return; }
       if (panel.hidden) { say(onListPage() ? 'Ads Manager is asking a question on the page. Answer it first.' : 'The list is hidden on this page. Close the editor to get back to it.'); return; }
       panel.classList.remove('aal-min'); heading.focus(); say(statusEl.textContent);
     },
     report: pageReport,
+    say: say,
     state: state
   };
   window.__accessibleAdsList = api;
